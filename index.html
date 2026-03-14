@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🐍 Snake Game</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0d1117;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Segoe UI', sans-serif;
+      color: #e6edf3;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 0.5rem;
+      letter-spacing: 2px;
+      color: #3fb950;
+      text-shadow: 0 0 20px #3fb95055;
+    }
+
+    #scoreboard {
+      display: flex;
+      gap: 2rem;
+      margin-bottom: 1rem;
+      font-size: 1rem;
+      color: #8b949e;
+    }
+
+    #scoreboard span { color: #e6edf3; font-weight: bold; }
+
+    #gameCanvas {
+      border: 2px solid #30363d;
+      border-radius: 8px;
+      box-shadow: 0 0 30px #3fb95033;
+      background: #161b22;
+    }
+
+    #message {
+      margin-top: 1.2rem;
+      font-size: 1.1rem;
+      color: #8b949e;
+      min-height: 1.5rem;
+      letter-spacing: 1px;
+    }
+
+    #message.flash { color: #3fb950; animation: pulse 0.5s ease; }
+
+    @keyframes pulse {
+      0%   { transform: scale(1); }
+      50%  { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+
+    .controls {
+      margin-top: 1rem;
+      font-size: 0.8rem;
+      color: #484f58;
+      text-align: center;
+      line-height: 1.8;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🐍 Snake</h1>
+
+  <div id="scoreboard">
+    Score: <span id="score">0</span>
+    &nbsp;|&nbsp;
+    Best: <span id="best">0</span>
+    &nbsp;|&nbsp;
+    Level: <span id="level">1</span>
+  </div>
+
+  <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+  <div id="message">Press Space or Enter to start</div>
+
+  <div class="controls">
+    Arrow Keys / WASD to move &nbsp;|&nbsp; Space / Enter to start/pause<br/>
+    Speed increases every 5 points 🚀
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl  = document.getElementById('best');
+    const levelEl = document.getElementById('level');
+    const msgEl   = document.getElementById('message');
+
+    const GRID  = 20;
+    const COLS  = canvas.width  / GRID;
+    const ROWS  = canvas.height / GRID;
+
+    let snake, dir, nextDir, food, score, best, level, speed, loop, running, paused;
+
+    best = parseInt(localStorage.getItem('snakeBest') || '0');
+    bestEl.textContent = best;
+
+    function init() {
+      snake   = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
+      dir     = { x: 1, y: 0 };
+      nextDir = { x: 1, y: 0 };
+      score   = 0;
+      level   = 1;
+      speed   = 150;
+      running = true;
+      paused  = false;
+      scoreEl.textContent = 0;
+      levelEl.textContent = 1;
+      placeFood();
+      clearInterval(loop);
+      loop = setInterval(tick, speed);
+      setMsg('');
+    }
+
+    function placeFood() {
+      let pos;
+      do {
+        pos = {
+          x: Math.floor(Math.random() * COLS),
+          y: Math.floor(Math.random() * ROWS)
+        };
+      } while (snake.some(s => s.x === pos.x && s.y === pos.y));
+      food = pos;
+    }
+
+    function tick() {
+      if (!running || paused) return;
+
+      dir = { ...nextDir };
+
+      const head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+      // Wall collision
+      if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) {
+        return gameOver();
+      }
+
+      // Self collision
+      if (snake.some(s => s.x === head.x && s.y === head.y)) {
+        return gameOver();
+      }
+
+      snake.unshift(head);
+
+      if (head.x === food.x && head.y === food.y) {
+        score++;
+        scoreEl.textContent = score;
+
+        if (score > best) {
+          best = score;
+          bestEl.textContent = best;
+          localStorage.setItem('snakeBest', best);
+        }
+
+        // Level up every 5 points
+        const newLevel = Math.floor(score / 5) + 1;
+        if (newLevel > level) {
+          level = newLevel;
+          levelEl.textContent = level;
+          speed = Math.max(60, 150 - (level - 1) * 15);
+          clearInterval(loop);
+          loop = setInterval(tick, speed);
+          flashMsg(`Level ${level}! 🚀`);
+        }
+
+        placeFood();
+      } else {
+        snake.pop();
+      }
+
+      draw();
+    }
+
+    function draw() {
+      // Background
+      ctx.fillStyle = '#161b22';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Grid dots
+      ctx.fillStyle = '#21262d';
+      for (let x = 0; x < COLS; x++) {
+        for (let y = 0; y < ROWS; y++) {
+          ctx.fillRect(x * GRID + GRID / 2 - 1, y * GRID + GRID / 2 - 1, 2, 2);
+        }
+      }
+
+      // Food
+      const fx = food.x * GRID;
+      const fy = food.y * GRID;
+      ctx.fillStyle = '#f85149';
+      ctx.shadowColor = '#f8514988';
+      ctx.shadowBlur  = 12;
+      ctx.beginPath();
+      ctx.arc(fx + GRID / 2, fy + GRID / 2, GRID / 2 - 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Snake body
+      snake.forEach((seg, i) => {
+        const x = seg.x * GRID;
+        const y = seg.y * GRID;
+        const ratio = 1 - (i / snake.length) * 0.5;
+
+        if (i === 0) {
+          // Head — brighter green
+          ctx.fillStyle = '#3fb950';
+          ctx.shadowColor = '#3fb95088';
+          ctx.shadowBlur  = 10;
+        } else {
+          ctx.fillStyle = `rgba(46, 160, 67, ${ratio})`;
+          ctx.shadowBlur = 0;
+        }
+
+        roundRect(ctx, x + 1, y + 1, GRID - 2, GRID - 2, 4);
+        ctx.fill();
+      });
+
+      ctx.shadowBlur = 0;
+
+      // Eyes on head
+      const hx = snake[0].x * GRID;
+      const hy = snake[0].y * GRID;
+      ctx.fillStyle = '#0d1117';
+      const ex = dir.y !== 0 ? [4, 12] : dir.x > 0 ? [12, 12] : [4, 4];
+      const ey = dir.x !== 0 ? [4, 12] : dir.y > 0 ? [12, 12] : [4, 4];
+      ctx.beginPath();
+      ctx.arc(hx + ex[0], hy + ey[0], 2.5, 0, Math.PI * 2);
+      ctx.arc(hx + ex[1], hy + ey[1], 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function gameOver() {
+      running = false;
+      clearInterval(loop);
+      // Flash red
+      ctx.fillStyle = 'rgba(248, 81, 73, 0.15)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      setMsg(`💀 Game Over! Score: ${score} — Press Space to restart`);
+    }
+
+    function setMsg(text) {
+      msgEl.textContent = text;
+      msgEl.classList.remove('flash');
+    }
+
+    function flashMsg(text) {
+      msgEl.textContent = text;
+      msgEl.classList.remove('flash');
+      void msgEl.offsetWidth;
+      msgEl.classList.add('flash');
+    }
+
+    // Input
+    document.addEventListener('keydown', e => {
+      switch (e.key) {
+        case 'ArrowUp':    case 'w': case 'W':
+          if (dir.y === 0) nextDir = { x: 0, y: -1 }; break;
+        case 'ArrowDown':  case 's': case 'S':
+          if (dir.y === 0) nextDir = { x: 0, y:  1 }; break;
+        case 'ArrowLeft':  case 'a': case 'A':
+          if (dir.x === 0) nextDir = { x: -1, y: 0 }; break;
+        case 'ArrowRight': case 'd': case 'D':
+          if (dir.x === 0) nextDir = { x:  1, y: 0 }; break;
+        case ' ':
+        case 'Enter':
+          e.preventDefault();
+          if (!running) { init(); draw(); }
+          else { paused = !paused; setMsg(paused ? '⏸ Paused' : ''); }
+          break;
+      }
+    });
+
+    // Initial draw (idle screen)
+    snake   = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }];
+    dir     = { x: 1, y: 0 };
+    nextDir = { x: 1, y: 0 };
+    food    = { x: 15, y: 10 };
+    running = false;
+    draw();
+  </script>
+</body>
+</html>
